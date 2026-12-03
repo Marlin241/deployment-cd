@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: biblioticket
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+      containers:
+        - name: frontend
+          # Le tag est mis à jour par le pipeline CD.
+          image: marlin241/biblioticket-frontend:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - {name: BACKEND_URL, value: "http://backend:8000"}
+          readinessProbe:
+            httpGet: {path: /nginx-health, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /nginx-health, port: 8080}
+            periodSeconds: 15
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}

@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: biblioticket
+spec:
+  replicas: 2
+  # Rolling update sans coupure : un nouveau pod doit être prêt avant d'en retirer un.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: backend
+          # Le tag est mis à jour par le pipeline CD.
+          image: marlin241/biblioticket-backend:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - {name: DB_HOST, value: database}
+            - {name: DB_USER, value: biblioticket}
+            - {name: DB_NAME, value: biblioticket}
+          envFrom:
+            - secretRef: {name: biblioticket-secrets}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health/live, port: 8000}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          lifecycle:
+            # Laisse le temps au Service de ne plus envoyer de requêtes à ce pod.
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}

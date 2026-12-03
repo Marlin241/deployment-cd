@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: biblioticket
+  labels:
+    # Interdit les pods privilégiés et l'accès au système de fichiers du nœud.
+    pod-security.kubernetes.io/enforce: baseline

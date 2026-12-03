@@ -1,0 +1,95 @@
+name: CD - déploiement Kubernetes
+
+# Jamais sur pull_request : ce pipeline s'exécute sur notre serveur.
+on:
+  push:
+    branches: [main]
+    paths: ["k8s/**", ".github/workflows/cd.yml"]
+  repository_dispatch:
+    types: [nouvelle-image]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploiement:
+    name: Déploiement sur k3d
+    # Un seul runner : les déploiements s'exécutent un par un, sans en annuler aucun.
+    runs-on: [self-hosted, biblioticket]
+    timeout-minutes: 15
+    steps:
+      - name: Récupération des manifests
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Accès au cluster
+        run: kubectl get namespace biblioticket
+
+      - name: Mise à jour du tag de l'image
+        if: github.event_name == 'repository_dispatch'
+        env:
+          COMPOSANT: ${{ github.event.client_payload.composant }}
+          TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          [[ "$COMPOSANT" =~ ^(backend|frontend)$ ]] || { echo "Composant invalide"; exit 1; }
+          [[ "$TAG" =~ ^[0-9a-f]{7}$ ]] || { echo "Tag invalide"; exit 1; }
+          sed -i -E "s#(image: marlin241/biblioticket-$COMPOSANT):.*#\1:$TAG#" "k8s/$COMPOSANT-deployment.yaml"
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Déploiement : $COMPOSANT $TAG"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Namespace et Secret
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          SEED_PASSWORD_ADMIN: ${{ secrets.SEED_PASSWORD_ADMIN }}
+          SEED_PASSWORD_BIBLIOTHECAIRE: ${{ secrets.SEED_PASSWORD_BIBLIOTHECAIRE }}
+          SEED_PASSWORD_ETUDIANT: ${{ secrets.SEED_PASSWORD_ETUDIANT }}
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          umask 077
+          fichier="$RUNNER_TEMP/secrets.env"
+          trap 'rm -f "$fichier"' EXIT
+          for nom in POSTGRES_PASSWORD JWT_SECRET SEED_PASSWORD_ADMIN SEED_PASSWORD_BIBLIOTHECAIRE SEED_PASSWORD_ETUDIANT; do
+            [ -n "${!nom}" ] || { echo "Secret GitHub manquant : $nom"; exit 1; }
+            printf '%s=%s\n' "$nom" "${!nom}"
+          done > "$fichier"
+          kubectl -n biblioticket create secret generic biblioticket-secrets \
+            --from-env-file="$fichier" --dry-run=client -o yaml \
+            | kubectl apply --server-side --force-conflicts -f -
+
+      - name: Application des manifests
+        run: kubectl apply -f k8s/
+
+      - name: Attente du rolling update
+        run: |
+          for composant in database backend frontend; do
+            kubectl -n biblioticket rollout status "deployment/$composant" --timeout=240s
+          done
+
+      - name: Vérification de santé
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "$APP_URL/health" | tee "$RUNNER_TEMP/sante.json"
+
+      - name: Notification
+        if: always()
+        env:
+          RESULTAT: ${{ job.status }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          {
+            echo "## Déploiement : $RESULTAT"
+            echo "Application : $APP_URL"
+            echo '```'
+            kubectl -n biblioticket get deployments -o wide || true
+            kubectl -n biblioticket get pods || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

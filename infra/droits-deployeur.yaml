@@ -1,0 +1,41 @@
+# Compte utilisé par le runner : limité au namespace biblioticket.
+# À appliquer une seule fois, par l'administrateur du cluster.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployeur
+  namespace: biblioticket
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: deployeur-jeton
+  namespace: biblioticket
+  annotations:
+    kubernetes.io/service-account.name: deployeur
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployeur
+  namespace: biblioticket
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {kind: ServiceAccount, name: deployeur, namespace: biblioticket}
+---
+# Lecture seule du namespace : le runner ne peut pas retirer la protection des pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: biblioticket-lecture-namespace
+rules:
+  - {apiGroups: [""], resources: [namespaces], resourceNames: [biblioticket], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: biblioticket-lecture-namespace
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: biblioticket-lecture-namespace}
+subjects:
+  - {kind: ServiceAccount, name: deployeur, namespace: biblioticket}

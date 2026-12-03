@@ -1,0 +1,10 @@
+# BiblioTicket : à placer dans le dossier des sites du reverse proxy Caddy.
+# @ADRESSE@ est l'adresse privée passée à creer-cluster.sh.
+biblioticket.wemmo.app {
+	import journal
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy @ADRESSE@:8088
+}
