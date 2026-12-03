@@ -22,7 +22,7 @@ spec:
       containers:
         - name: backend
           # Le tag est mis à jour par le pipeline CD.
-          image: marlin241/biblioticket-backend:d9753c8
+          image: marlin241/biblioticket-backend:f928f4a
           ports:
             - containerPort: 8000
           env:
