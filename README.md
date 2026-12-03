@@ -179,7 +179,7 @@ Supprimer le cluster efface l'application ; les données sont dans le volume Doc
 
 | Dépôt | Protection |
 |---|---|
-| `backend-ci`, `frontend-ci` | pull request obligatoire, tests verts avant de merger, ni écrasement de l'historique ni suppression. La règle vaut aussi pour le propriétaire. Aucune approbation imposée. |
+| `backend-ci`, `frontend-ci` | pull request obligatoire, tests verts avant de merger, validation du responsable (`@Marlin241`) exigée via `.github/CODEOWNERS` et une règle GitHub, ni écrasement de l'historique ni suppression. Le responsable peut merger ses propres pull requests, mais pas pousser directement ni passer outre les tests. |
 | `deployment-cd` | ni écrasement de l'historique ni suppression. Pas de pull request obligatoire : le pipeline CD écrit les nouveaux tags directement sur `main`. |
 
 La marche à suivre pour contribuer au code est détaillée dans les README de [backend-ci](https://github.com/Marlin241/backend-ci#travailler-à-plusieurs--à-lire-avant-de-coder) et [frontend-ci](https://github.com/Marlin241/frontend-ci#travailler-à-plusieurs--à-lire-avant-de-coder).
