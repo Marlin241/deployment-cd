@@ -21,7 +21,7 @@ spec:
       containers:
         - name: frontend
           # Le tag est mis à jour par le pipeline CD.
-          image: marlin241/biblioticket-frontend:aa79833
+          image: marlin241/biblioticket-frontend:cf86f1b
           ports:
             - containerPort: 8080
           env:
